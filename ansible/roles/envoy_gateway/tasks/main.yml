@@ -1,0 +1,189 @@
+# Envoy Gateway 설치 (Gateway API 구현체)
+# v1.7.1 — kubectl apply 방식
+# ingress-nginx 대신 Gateway API 사용
+---
+
+# ── 0. 임시 자체서명 TLS 인증서 (cert-manager 없이도 바로 동작하도록) ──
+# 실제 도메인을 붙이려면 cert-manager + Let's Encrypt 등으로 교체하고
+# 이 시크릿은 지우면 됨. 여기서는 "일단 뜨는" 최소 구성이 목적.
+- name: homelab-tls 시크릿 존재 확인
+  command: kubectl get secret homelab-tls -n default
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: tls_secret_check
+  changed_when: false
+  failed_when: false
+
+- name: 자체서명 인증서 생성 (homelab-tls 없을 때만)
+  shell: >
+    openssl req -x509 -nodes -days 3650
+    -newkey rsa:2048
+    -keyout /tmp/homelab-tls.key
+    -out /tmp/homelab-tls.crt
+    -subj "/CN=*.example.com"
+  when: tls_secret_check.rc != 0
+
+- name: homelab-tls 시크릿 생성 (자체서명, 없을 때만)
+  command: >
+    kubectl create secret tls homelab-tls
+    -n default
+    --cert=/tmp/homelab-tls.crt
+    --key=/tmp/homelab-tls.key
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: tls_secret_check.rc != 0
+
+- name: 임시 인증서 파일 정리
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/homelab-tls.key
+    - /tmp/homelab-tls.crt
+  when: tls_secret_check.rc != 0
+
+# ── 1. Envoy Gateway 설치 ──
+- name: Envoy Gateway v1.7.1 매니페스트 적용
+  command: >
+    kubectl apply --server-side
+    -f https://github.com/envoyproxy/gateway/releases/download/v1.7.1/install.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Envoy Gateway 배포 대기
+  command: >
+    kubectl wait --timeout=300s -n envoy-gateway-system
+    deployment/envoy-gateway --for=condition=Available
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  retries: 3
+  delay: 15
+  register: eg_wait
+  until: eg_wait.rc == 0
+
+# ── 2. GatewayClass 생성 ──
+- name: GatewayClass 생성 (Envoy Gateway)
+  copy:
+    dest: /tmp/envoy-gatewayclass.yaml
+    content: |
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: GatewayClass
+      metadata:
+        name: envoy-gateway
+      spec:
+        controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    mode: "0644"
+
+- name: GatewayClass 적용
+  command: kubectl apply -f /tmp/envoy-gatewayclass.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── 3. 기본 Gateway 생성 (HTTP + HTTPS) ──
+- name: 기본 Gateway 리소스 생성
+  copy:
+    dest: /tmp/envoy-gateway-default.yaml
+    content: |
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: homelab-gateway
+        namespace: default
+      spec:
+        gatewayClassName: envoy-gateway
+        listeners:
+          - name: http
+            protocol: HTTP
+            port: 80
+            allowedRoutes:
+              namespaces:
+                from: All
+          - name: https
+            protocol: HTTPS
+            port: 443
+            allowedRoutes:
+              namespaces:
+                from: All
+            tls:
+              mode: Terminate
+              certificateRefs:
+                - kind: Secret
+                  name: homelab-tls
+                  namespace: default
+    mode: "0644"
+
+- name: 기본 Gateway 적용
+  command: kubectl apply -f /tmp/envoy-gateway-default.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── 4. Gateway 상태 확인 ──
+- name: Envoy Gateway Pod 대기
+  command: >
+    kubectl wait --timeout=120s -n envoy-gateway-system
+    pod -l gateway.envoyproxy.io/owning-gateway-name=homelab-gateway
+    --for=condition=Ready
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  retries: 5
+  delay: 10
+  register: eg_pod_wait
+  until: eg_pod_wait.rc == 0
+  failed_when: false
+
+- name: Gateway 상태 확인
+  shell: kubectl get gateway,gatewayclass -A
+  register: gw_status
+  changed_when: false
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Gateway 상태 출력
+  debug:
+    msg: "{{ gw_status.stdout_lines }}"
+
+- name: Envoy Proxy Service 확인 (k3s servicelb가 노드 IP로 LB IP 할당)
+  shell: kubectl get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=homelab-gateway
+  register: eg_svc
+  changed_when: false
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Envoy Proxy Service 출력
+  debug:
+    msg: "{{ eg_svc.stdout_lines }}"
+
+- name: 임시 파일 정리
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/envoy-gatewayclass.yaml
+    - /tmp/envoy-gateway-default.yaml
+
+- name: Envoy Gateway 설치 완료 메시지
+  debug:
+    msg: |
+      ========================================
+      Envoy Gateway v1.7.1 설치 완료!
+
+      GatewayClass: envoy-gateway
+      Gateway: homelab-gateway (HTTP:80, HTTPS:443, TLS는 자체서명 임시 인증서)
+      Envoy Proxy Service → k3s servicelb(Klipper LB)가 노드 자체 IP를 그대로 할당
+      (BGP/외부 LB 없이도 단일 호스트에서 바로 접근 가능)
+
+      HTTPRoute 예시:
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: my-app
+        spec:
+          parentRefs:
+            - name: homelab-gateway
+          hostnames:
+            - "app.example.com"
+          rules:
+            - backendRefs:
+                - name: my-app-svc
+                  port: 80
+      ========================================

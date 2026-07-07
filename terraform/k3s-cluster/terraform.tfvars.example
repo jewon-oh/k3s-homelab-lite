@@ -1,0 +1,68 @@
+# ─── K3s 클러스터 환경 변수 ───
+# 이 파일을 복사하여 terraform.tfvars 로 이름 변경 후 값 수정
+#
+# 아래 예시는 Proxmox 호스트 1대(16 vCPU / 32GB RAM 여유가 있는 미니 PC 등)에
+# server 1대 + worker 2대를 전부 올리는 구성입니다.
+#   server (control-plane) : 4 vCPU /  8GB
+#   worker-1               : 6 vCPU / 12GB
+#   worker-2               : 6 vCPU / 12GB
+#   ────────────────────────────────────
+#   합계                    : 16 vCPU / 32GB
+
+# Proxmox 연결
+proxmox_api_url   = "https://<PROXMOX_IP>:8006"
+proxmox_api_token = "<USER>@pam!<TOKEN_NAME>=<TOKEN_VALUE>"
+
+# SSH 인증
+ssh_public_keys = ["ssh-ed25519 AAAA... your-key-comment"]
+vm_user         = "jw"
+vm_password     = "changeme"  # SSH 키가 메인 인증, 이 값은 콘솔 로그인 백업용
+
+servers = {
+  "k3s-server-1" = {
+    vm_id          = 101
+    proxmox_node   = "pve"          # 호스트 1대뿐이면 전부 동일한 노드명
+    template_vm_id = 9000
+    bridge         = "vmbr0"
+    storage        = "local-lvm"
+    ip             = "192.168.1.101/24"
+    gateway        = "192.168.1.1"
+    cpu_cores      = 4
+    memory         = 8192
+    disk_size      = 32
+  }
+}
+
+workers = {
+  "k3s-worker-1" = {
+    vm_id          = 111
+    proxmox_node   = "pve"
+    template_vm_id = 9000
+    bridge         = "vmbr0"
+    storage        = "local-lvm"
+    ip             = "192.168.1.111/24"
+    gateway        = "192.168.1.1"
+    cpu_cores      = 6
+    memory         = 12288
+    disk_size      = 32
+    # Longhorn 데이터용 디스크 예시 (없으면 주석 처리하거나 빈 list로 둘 것)
+    extra_disks = [
+      { storage = "local-lvm", size = 60 }
+    ]
+  }
+  "k3s-worker-2" = {
+    vm_id          = 112
+    proxmox_node   = "pve"
+    template_vm_id = 9000
+    bridge         = "vmbr0"
+    storage        = "local-lvm"
+    ip             = "192.168.1.112/24"
+    gateway        = "192.168.1.1"
+    cpu_cores      = 6
+    memory         = 12288
+    disk_size      = 32
+    extra_disks = [
+      { storage = "local-lvm", size = 60 }
+    ]
+  }
+}

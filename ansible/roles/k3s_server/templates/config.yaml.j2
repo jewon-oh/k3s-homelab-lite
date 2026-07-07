@@ -1,0 +1,14 @@
+# K3s Server 설정 — 단일 컨트롤플레인
+# Techno Tim 스타일: config.yaml로 옵션 관리
+---
+write-kubeconfig-mode: "0644"
+disable:
+  - traefik    # Envoy Gateway(Gateway API)로 대체
+tls-san:
+  - "{{ ansible_host }}"
+  - "{{ inventory_hostname }}"
+node-ip: "{{ ansible_host }}"
+
+# servicelb(Klipper LB)는 그대로 사용 — 노드 자체 IP를
+# LoadBalancer Service에 그대로 붙여주므로, Cilium/BGP 없이도
+# Envoy Gateway의 Service에 외부에서 접근 가능한 IP가 생김.

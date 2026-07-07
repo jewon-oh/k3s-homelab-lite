@@ -1,0 +1,28 @@
+# 홈랩 인프라 인벤토리
+# K3s 단일 컨트롤플레인 클러스터: server 1 (SQLite datastore, HA 없음) + worker 2
+# 전부 Proxmox 호스트 1대 위에서 실행 가능 (합계 16 vCPU / 32GB)
+all:
+  children:
+    k3s_server:
+      hosts:
+        k3s-server-1:
+          ansible_host: 192.168.1.101
+          ansible_user: jw
+
+    k3s_workers:
+      hosts:
+        k3s-worker-1:
+          ansible_host: 192.168.1.111
+          ansible_user: jw
+        k3s-worker-2:
+          ansible_host: 192.168.1.112
+          ansible_user: jw
+
+    # 전체 K3s 노드 그룹
+    k3s:
+      children:
+        k3s_server:
+        k3s_workers:
+
+  vars:
+    k3s_version: "v1.31.4+k3s1"      # 안정 릴리스 고정

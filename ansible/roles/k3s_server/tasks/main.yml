@@ -1,0 +1,103 @@
+# K3s Server 설치 역할 — 단일 컨트롤플레인 (SQLite datastore, HA 없음)
+#
+# Techno Tim k3s-ansible 스타일 (kube-vip/embedded-etcd 부분만 제거)
+# https://github.com/techno-tim/k3s-ansible
+---
+
+# ── 1. Longhorn 의존성 패키지 설치 ──
+- name: Longhorn 의존성 패키지 설치
+  apt:
+    name:
+      - open-iscsi
+      - nfs-common
+      - util-linux
+    state: present
+
+- name: iscsid 서비스 활성화 (Longhorn용)
+  systemd:
+    name: iscsid
+    state: started
+    enabled: true
+
+# ── 2. K3s 설정 디렉토리 ──
+- name: K3s 설정 디렉토리 생성
+  file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+# ── 3. K3s config.yaml 생성 ──
+- name: K3s config.yaml 작성
+  template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0644"
+
+# ── 4. 컨트롤플레인 설치 (단일 노드, SQLite datastore) ──
+# --cluster-init을 쓰지 않음 → embedded etcd 대신 가벼운 SQLite 사용.
+# 나중에 서버를 추가해 HA로 키우려면 이 설치를 재구성해야 함(마이그레이션 아님).
+- name: K3s 서버 설치
+  shell: >
+    curl -sfL https://get.k3s.io |
+    INSTALL_K3S_VERSION="{{ k3s_version }}"
+    sh -s - server
+  args:
+    creates: /usr/local/bin/k3s
+
+- name: K3s 서비스 시작 대기
+  wait_for:
+    path: /var/lib/rancher/k3s/server/node-token
+    timeout: 120
+
+- name: K3s API 서버 Ready 대기
+  command: kubectl get nodes
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: k3s_ready
+  retries: 30
+  delay: 5
+  until: k3s_ready.rc == 0
+  changed_when: false
+
+# ── 5. 공통 설정 ──
+- name: kubectl alias 설정 (root)
+  lineinfile:
+    path: /root/.bashrc
+    line: "{{ item }}"
+    create: true
+  loop:
+    - "alias k=kubectl"
+    - "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml"
+
+- name: "kubectl alias 설정 ({{ ansible_user }})"
+  lineinfile:
+    path: "/home/{{ ansible_user }}/.bashrc"
+    line: "{{ item }}"
+    create: true
+  loop:
+    - "alias k=kubectl"
+    - "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml"
+
+# ── 6. 클러스터 상태 확인 ──
+- name: K3s 노드 상태 확인
+  command: kubectl get nodes -o wide
+  register: k3s_nodes
+  changed_when: false
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: K3s 노드 출력
+  debug:
+    msg: "{{ k3s_nodes.stdout_lines }}"
+
+# ── 7. Server 노드에 PreferNoSchedule taint 설정 ──
+# 워크로드가 가능하면 worker 노드에 스케줄링되도록 유도.
+# NoSchedule이 아닌 PreferNoSchedule이라 worker가 부족해지면 server에도 허용.
+- name: Server 노드 PreferNoSchedule taint 설정
+  command: >
+    kubectl taint nodes {{ inventory_hostname }}
+    node-role.kubernetes.io/control-plane:PreferNoSchedule
+    --overwrite
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false

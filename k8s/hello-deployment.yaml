@@ -1,0 +1,21 @@
+# ArgoCD가 부트스트랩 직후 바로 동기화할 수 있는 최소 예시.
+# 실제 워크로드로 교체하거나, 이 파일들을 지우고 자신의 매니페스트를 채우면 됨.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hello
+  template:
+    metadata:
+      labels:
+        app: hello
+    spec:
+      containers:
+        - name: hello
+          image: nginxdemos/hello:plain-text
+          ports:
+            - containerPort: 80
