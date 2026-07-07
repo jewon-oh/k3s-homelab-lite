@@ -1,6 +1,7 @@
 # 홈랩 인프라 인벤토리
 # K3s 단일 컨트롤플레인 클러스터: server 1 (SQLite datastore, HA 없음) + worker 2
-# 전부 Proxmox 호스트 1대 위에서 실행 가능 (합계 16 vCPU / 32GB)
+# 전부 Proxmox 호스트 1대(16 vCPU/32GB) 위에서 실행 가능 (VM 합계는 14 vCPU/26GB로,
+# 호스트 자체 몫을 2 vCPU/6GB 남겨둠)
 all:
   children:
     k3s_server:

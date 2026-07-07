@@ -1,7 +1,8 @@
 # ─── K3s 단일 컨트롤플레인 클러스터 (Terraform = VM 생성만) ───
 # Techno Tim k3s-ansible 스타일로 소프트웨어는 Ansible이 설치
 # 구성: server 1 (SQLite datastore, HA 없음) + worker 2 — 전부 Proxmox 호스트 1대에 배치 가능
-# 목표 스펙: 총 16 vCPU / 32GB RAM 로 실습 가능 (server 4c/8g + worker 6c/12g × 2)
+# 목표 스펙: 호스트 16 vCPU / 32GB 중 VM에 14 vCPU / 26GB만 사용
+# (server 4c/6g + worker 5c/10g × 2), 나머지는 호스트 자체 몫으로 남김
 #
 # 사전 조건:
 #   1. Proxmox 노드에 Cloud-Init 템플릿 VM이 존재해야 함

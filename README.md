@@ -7,16 +7,17 @@
 
 ## 목표 스펙
 
-Proxmox 호스트 1대, **16 vCPU / 32GB RAM**이면 충분합니다.
+Proxmox 호스트 1대, **16 vCPU / 32GB RAM**이면 충분합니다. VM에는 이보다 적게 할당해 하이퍼바이저 자체(Proxmox 호스트 OS, ZFS ARC, 백업 작업 등)가 쓸 몫을 남겨둡니다.
 
 | 노드 | 역할 | vCPU | RAM |
 |------|------|------|-----|
-| k3s-server-1 | 컨트롤플레인 (SQLite datastore, HA 없음) | 4 | 8GB |
-| k3s-worker-1 | 워크로드 | 6 | 12GB |
-| k3s-worker-2 | 워크로드 | 6 | 12GB |
-| **합계** | | **16** | **32GB** |
+| k3s-server-1 | 컨트롤플레인 (SQLite datastore, HA 없음) | 4 | 6GB |
+| k3s-worker-1 | 워크로드 | 5 | 10GB |
+| k3s-worker-2 | 워크로드 | 5 | 10GB |
+| **VM 합계** | | **14** | **26GB** |
+| 호스트 여유분 | | 2 | 6GB |
 
-호스트 자원이 이보다 넉넉하다면 워커 스펙이나 대수를 늘리기만 하면 됩니다 (`terraform.tfvars`의 `workers` map에 항목 추가).
+호스트 자원이 이보다 넉넉하다면 워커 스펙이나 대수를 늘리기만 하면 됩니다 (`terraform.tfvars`의 `workers` map에 항목 추가) — 다만 이때도 VM 합계는 호스트 전체보다 여유를 두고 잡으세요.
 
 ## 구조
 

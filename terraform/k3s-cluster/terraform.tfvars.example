@@ -1,13 +1,15 @@
 # ─── K3s 클러스터 환경 변수 ───
 # 이 파일을 복사하여 terraform.tfvars 로 이름 변경 후 값 수정
 #
-# 아래 예시는 Proxmox 호스트 1대(16 vCPU / 32GB RAM 여유가 있는 미니 PC 등)에
+# 아래 예시는 Proxmox 호스트 1대(16 vCPU / 32GB RAM인 미니 PC 등)에
 # server 1대 + worker 2대를 전부 올리는 구성입니다.
-#   server (control-plane) : 4 vCPU /  8GB
-#   worker-1               : 6 vCPU / 12GB
-#   worker-2               : 6 vCPU / 12GB
+# VM 합계는 호스트 전체 스펙보다 낮게 잡아 호스트 자체(hypervisor, ZFS ARC,
+# 백업 작업 등)에 여유를 남겨둡니다.
+#   server (control-plane) : 4 vCPU /  6GB
+#   worker-1               : 5 vCPU / 10GB
+#   worker-2               : 5 vCPU / 10GB
 #   ────────────────────────────────────
-#   합계                    : 16 vCPU / 32GB
+#   VM 합계                 : 14 vCPU / 26GB   (호스트 여유: 2 vCPU / 6GB)
 
 # Proxmox 연결
 proxmox_api_url   = "https://<PROXMOX_IP>:8006"
@@ -28,7 +30,7 @@ servers = {
     ip             = "192.168.1.101/24"
     gateway        = "192.168.1.1"
     cpu_cores      = 4
-    memory         = 8192
+    memory         = 6144
     disk_size      = 32
   }
 }
@@ -42,8 +44,8 @@ workers = {
     storage        = "local-lvm"
     ip             = "192.168.1.111/24"
     gateway        = "192.168.1.1"
-    cpu_cores      = 6
-    memory         = 12288
+    cpu_cores      = 5
+    memory         = 10240
     disk_size      = 32
     # Longhorn 데이터용 디스크 예시 (없으면 주석 처리하거나 빈 list로 둘 것)
     extra_disks = [
@@ -58,8 +60,8 @@ workers = {
     storage        = "local-lvm"
     ip             = "192.168.1.112/24"
     gateway        = "192.168.1.1"
-    cpu_cores      = 6
-    memory         = 12288
+    cpu_cores      = 5
+    memory         = 10240
     disk_size      = 32
     extra_disks = [
       { storage = "local-lvm", size = 60 }
